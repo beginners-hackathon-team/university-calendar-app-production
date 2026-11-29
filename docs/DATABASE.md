@@ -27,7 +27,7 @@ PostgreSQL + SQLAlchemy + Alembic の構成解説とセットアップ手順を�
 | マイグレーション | Alembic | スキーマ変更の履歴管理 |
 | 設定管理 | pydantic-settings | 環境変数の型安全な読み込み |
 
-本番は Render Managed PostgreSQL を想定。`DATABASE_URL` 環境変数で接続先を切り替えるため、コード側に本番/開発の差異はない。
+本番は Supabase の PostgreSQL（東京リージョン）を使用。`DATABASE_URL` 環境変数で接続先を切り替えるため、コード側に本番/開発の差異はない。
 
 - ORM(Object-relational mapping)
     - DB の SQL を書かなくても、プログラム側からより簡単に SQL の発行をできる仲介プログラム
@@ -542,14 +542,17 @@ rm backend/alembic/versions/xxxxx_<メッセージ>.py
 
 ---
 
-## 本番デプロイ（Render）
+## 本番デプロイ
 
-Render Managed PostgreSQL を作成すると `DATABASE_URL` が自動で発行される。これを Render の Web Service 側の環境変数に設定すればローカルと同じコードで動く。
+本番のDBは Supabase の PostgreSQL（東京リージョン）。その接続URLを `DATABASE_URL` としてアプリの環境変数に設定すれば、ローカルと同じコードで動く。
 
-本番でのマイグレーション適用は、Render の Pre-Deploy Command または Web Serviceの起動時に：
-```bash
-alembic upgrade head
-```
-を実行する。
+マイグレーションの適用はデプロイ先によって違う。
+
+| デプロイ先 | マイグレーション |
+|---|---|
+| Cloud Run（本番、`docker/cloudrun/Dockerfile`） | **自動では適用されない**。デプロイ前に手動で `uv run alembic upgrade head` を実行する |
+| Render（旧本番、`docker/prod/Dockerfile`） | コンテナの起動時に `alembic upgrade head` を自動で実行する |
+
+どちらも同じDBを使うので、Renderが起動したときに適用されることもある。
 
 詳細は [DEPLOY.md](./DEPLOY.md) を参照。

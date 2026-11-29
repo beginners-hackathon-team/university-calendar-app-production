@@ -11,9 +11,10 @@ PR作成 (→ develop / main)
    │  ② CodeRabbit がAIコードレビューを自動でコメント
    ▼
 develop → main へマージ
-   │  ③ Render が「CIチェック通過後」に自動デプロイ (CD)
+   │  ③ Render（旧本番）が「CIチェック通過後」に自動デプロイ (CD)
+   │     Cloud Run（本番、東京）は手動でデプロイ（DEPLOY.md 参照）
    ▼
-本番反映 (https://<service>.onrender.com)
+本番反映 (Cloud Run: https://ku-tasks-api-<番号>.asia-northeast1.run.app / Render: https://<service>.onrender.com)
 ```
 
 ---
@@ -64,6 +65,8 @@ CIを「通らないとマージできない」ゲートにする。
 ---
 
 ## ③ CD: Renderへの自動デプロイ
+
+> 本番は Cloud Run（東京）に移した。Cloud Run には自動デプロイ（CD）をまだ組んでおらず、手動でデプロイしている（[DEPLOY.md](./DEPLOY.md)）。以下は並行して残している Render の設定。
 
 現在は「mainへのpushで即デプロイ」(Auto-Deploy: On Commit)。これを
 **「CIチェック通過後のみデプロイ」に変更する**ことで、テストが落ちたコードが本番に出るのを防ぐ。

@@ -1,16 +1,23 @@
 # デプロイ手順メモ
 
 ## 前提
-- Renderにデプロイ済み
-- リモートリポジトリの`main`ブランチへのプッシュでデプロイ（`develop`→`main`へのマージ。ブランチ運用は[GIT.md](./GIT.md)参照）
+
+| 環境 | 場所 | Dockerfile | デプロイ方法 |
+|---|---|---|---|
+| **本番：Cloud Run** | Google Cloud 東京（`asia-northeast1`）、サービス名 `ku-tasks-api` | [docker/cloudrun/Dockerfile](../docker/cloudrun/Dockerfile) | **手動**（`gcloud` コマンド。下の「Cloud Run へのデプロイ」） |
+| 旧本番：Render | オレゴン | [docker/prod/Dockerfile](../docker/prod/Dockerfile) | `main` へのpushで自動（CI通過後） |
+
+- DBはどちらも同じ **Supabase の PostgreSQL（東京リージョン）**。アプリとDBを同じ東京に置くため、Cloud Run に移した（1往復 約100ms → 約7ms。計測結果は Notion にまとめてある）
+- Render は並行して残している。`main` にマージすると Render には自動で出るが、**Cloud Run には手動でデプロイするまで反映されない**
 - 認証基盤は Supabase Auth（JWT検証はバックエンドがSupabaseのJWKSエンドポイントを直接参照する。自前のシークレット共有は不要）
+- ブランチ運用は [GIT.md](./GIT.md) 参照
 
 ### 単一コンテナ
-- フロントのビルド出力（静的ファイル）をバックエンドの `static/` に入れて、バックエンドのみコンテナ起動（[docker/prod/Dockerfile](../docker/prod/Dockerfile) 参照）
+- フロントのビルド出力（静的ファイル）をバックエンドの `static/` に入れて、バックエンドのみコンテナ起動（[docker/cloudrun/Dockerfile](../docker/cloudrun/Dockerfile) 参照）
 ### 別々デプロイと比較
 | 観点 | 単一コンテナ | 別々デプロイ|
 |----|----|----|
-| Renderサービス数 | 1個 | 2個 |
+| サービス数 | 1個 | 2個 |
 | CORS設定 | 不要 | 必要 |
 | 環境変数管理 | 1か所 | 2か所 |
 | フロント単独再デプロイ | 不可（全体リビルド）| 可（高速なCDN反映）|
@@ -25,7 +32,93 @@
 ### 小規模で短期間なら単一コンテナが楽
 
 ---
-## 初回Renderセットアップ（1度だけ）
+## Cloud Run へのデプロイ（本番）
+
+### 使うファイル
+
+| ファイル | 役割 |
+|---|---|
+| [cloudbuild.yaml](../cloudbuild.yaml) | Cloud Build でイメージを作り、Artifact Registry（`asia-northeast1-docker.pkg.dev/$PROJECT_ID/ku-tasks/app`）に置く |
+| [docker/cloudrun/Dockerfile](../docker/cloudrun/Dockerfile) | 本番のイメージ。`docker/prod/Dockerfile` との違いは、ポートが `8080`（Cloud Run の既定）で、**起動時に `alembic upgrade head` を実行しない**こと |
+| [cloudrun-env.yaml](../cloudrun-env.yaml) | 実行時の環境変数（`SUPABASE_URL` / `CORS_ORIGINS` / `APP_URL`）。変更するときだけ使う |
+
+### 環境変数
+
+ビルド時（`cloudbuild.yaml` の substitutions。JSに埋め込まれる）:
+
+| Key | Value |
+|---|---|
+| `_VITE_SUPABASE_URL` | SupabaseのProject URL |
+| `_VITE_SUPABASE_ANON_KEY` | Supabaseのanon key |
+| `_VITE_EXTENSION_STORE_URL` | Chrome拡張機能のストアURL（任意） |
+
+実行時（Cloud Run のサービス）:
+
+| Key | Value |
+|---|---|
+| `DATABASE_URL` | Supabase の PostgreSQL の接続URL（`postgresql+psycopg://...`）。秘密情報なので Secret Manager（`ku-tasks-database-url`）に置き、Cloud Run から参照する。直接の環境変数にすると、`--env-vars-file` を使ったときに消える |
+| `SUPABASE_URL` | SupabaseのProject URL |
+| `CORS_ORIGINS` | 空欄（単一コンテナ・同一オリジンなので不要） |
+| `APP_URL` | 本番の公開URL（`https://ku-tasks-api-<番号>.asia-northeast1.run.app`） |
+
+### 手順
+
+```bash
+# 1. マイグレーションを適用する（Cloud Run のイメージは起動時に適用しないため）
+#    DATABASE_URL を本番のDBに向けて、ローカルから実行する
+cd backend && DATABASE_URL='postgresql+psycopg://...' uv run alembic upgrade head && cd ..
+
+# 2. イメージを作る
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions=_VITE_SUPABASE_URL=...,_VITE_SUPABASE_ANON_KEY=...,_VITE_EXTENSION_STORE_URL=... \
+  .
+
+# 3. Cloud Run に反映する（<BUILD_ID> は手順2の出力に出る）
+#    環境変数・シークレットの参照・CPU・メモリなどは、前回の設定が引き継がれる
+gcloud run deploy ku-tasks-api \
+  --image asia-northeast1-docker.pkg.dev/ku-tasks-app/ku-tasks/app:<BUILD_ID> \
+  --region asia-northeast1
+```
+
+### 設定だけを変えるとき（再ビルド不要）
+
+```bash
+# 環境変数（cloudrun-env.yaml の内容で、直接設定した環境変数をすべて置き換える）
+gcloud run services update ku-tasks-api --region asia-northeast1 \
+  --env-vars-file cloudrun-env.yaml
+
+# DBの接続URL（zsh）: シークレットの新しいバージョンを追加し、参照先を切り替える
+# バージョンは番号で固定しているので、追加しただけでは反映されない
+read -rs "DATABASE_URL?PostgreSQL DATABASE_URL: "; echo
+printf '%s' "$DATABASE_URL" | gcloud secrets versions add ku-tasks-database-url --data-file=-
+unset DATABASE_URL
+gcloud run services update ku-tasks-api --region asia-northeast1 \
+  --update-secrets DATABASE_URL=ku-tasks-database-url:<新しいバージョン>
+```
+
+`VITE_*` はビルド時にJSへ埋め込まれるので、変えるときは手順2からやり直す。
+
+### うまくいかないとき
+
+ログの確認: `gcloud run services logs read ku-tasks-api --region asia-northeast1 --limit 50`
+
+| 症状 | 過去の原因と対応 |
+|---|---|
+| コンテナが起動しない（`PORT=8080` で待ち受けできない） | `DATABASE_URL` に Supabase の HTTPS URL を入れていた。シークレットを登録し直し、参照先のバージョンを切り替える |
+| 画面が真っ白 | ビルド時に `VITE_*` が空だった。値を確認してビルドし直す |
+| Googleログイン後に Render へ戻される | Supabase の Authentication → URL Configuration → Redirect URLs に `<公開URL>/auth/callback` を追加する |
+
+> 注意: Render も同じDBにつながっていて、起動時に `alembic upgrade head` を実行する。`main` にマイグレーションを含む変更をマージすると、Render の起動でも適用される。
+
+### デプロイ確認
+- 公開URLの `/` でフロントが表示される
+- `/api/health` で `{"status":"ok"}`
+- Cloud Run のログに `perf ...` が出る
+
+---
+## 初回Renderセットアップ（旧本番・1度だけ）
+
+> 以下は Render（旧本番）の手順。手順2の Render PostgreSQL は初期の構成で、今のDBは Supabase の PostgreSQL。
 
 ### 1. Supabaseプロジェクトの準備
 - 本番用のSupabaseプロジェクトを作成（開発用と分けるのが望ましい）
@@ -147,8 +240,7 @@ git push origin develop
 
 リモートの `develop` → `main` へのPRをマージする。
 
-### 5. Renderのデプロイを確認
+### 5. デプロイを確認
 
-CI（GitHub Actions）が全て通ると Render が自動デプロイを開始する。
-Render のダッシュボードでビルドログ・デプロイ完了を確認する。
-CIが失敗した場合はデプロイされないので、修正して再度マージする。
+- **Render**：CI（GitHub Actions）が全て通ると自動デプロイを開始する。ダッシュボードでビルドログ・デプロイ完了を確認する。CIが失敗した場合はデプロイされないので、修正して再度マージする
+- **Cloud Run（本番）**：自動では反映されない。`main` を取り込んだ状態で、上の「Cloud Run へのデプロイ」の手順を実行する

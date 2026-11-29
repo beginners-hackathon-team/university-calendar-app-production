@@ -98,7 +98,7 @@
 
 ## 3. データベース設計
 
-PostgreSQL（Render のマネージドサービス）を使用。マイグレーションは Alembic。
+PostgreSQL（Supabase のマネージドDB、東京リージョン）を使用。マイグレーションは Alembic。
 モデル定義は [backend/app/models/](../backend/app/models/) を参照。
 
 ### 3.1 ER 図
