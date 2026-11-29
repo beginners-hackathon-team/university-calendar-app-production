@@ -553,6 +553,6 @@ rm backend/alembic/versions/xxxxx_<メッセージ>.py
 | Cloud Run（本番、`docker/cloudrun/Dockerfile`） | **自動では適用されない**。デプロイ前に手動で `uv run alembic upgrade head` を実行する |
 | Render（旧本番、`docker/prod/Dockerfile`） | コンテナの起動時に `alembic upgrade head` を自動で実行する |
 
-どちらも同じDBを使うので、Renderが起動したときに適用されることもある。
+どちらも同じDBを使う。Render は自動デプロイを停止していてイメージが古いままなので、新しいマイグレーションを適用すると Render が起動できなくなるおそれがある。
 
 詳細は [DEPLOY.md](./DEPLOY.md) を参照。

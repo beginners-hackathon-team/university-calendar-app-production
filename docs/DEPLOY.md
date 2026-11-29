@@ -5,10 +5,10 @@
 | 環境 | 場所 | Dockerfile | デプロイ方法 |
 |---|---|---|---|
 | **本番：Cloud Run** | Google Cloud 東京（`asia-northeast1`）、サービス名 `ku-tasks-api` | [docker/cloudrun/Dockerfile](../docker/cloudrun/Dockerfile) | **手動**（`gcloud` コマンド。下の「Cloud Run へのデプロイ」） |
-| 旧本番：Render | オレゴン | [docker/prod/Dockerfile](../docker/prod/Dockerfile) | `main` へのpushで自動（CI通過後） |
+| 旧本番：Render | オレゴン | [docker/prod/Dockerfile](../docker/prod/Dockerfile) | **自動デプロイは停止済み**（必要なら Render のダッシュボードから手動） |
 
 - DBはどちらも同じ **Supabase の PostgreSQL（東京リージョン）**。アプリとDBを同じ東京に置くため、Cloud Run に移した（1往復 約100ms → 約7ms。計測結果は Notion にまとめてある）
-- Render は並行して残している。`main` にマージすると Render には自動で出るが、**Cloud Run には手動でデプロイするまで反映されない**
+- Render は並行して残しているが、自動デプロイは停止済み。**`main` にマージしても、手動でデプロイするまで Cloud Run にも Render にも反映されない**
 - 認証基盤は Supabase Auth（JWT検証はバックエンドがSupabaseのJWKSエンドポイントを直接参照する。自前のシークレット共有は不要）
 - ブランチ運用は [GIT.md](./GIT.md) 参照
 
@@ -108,7 +108,7 @@ gcloud run services update ku-tasks-api --region asia-northeast1 \
 | 画面が真っ白 | ビルド時に `VITE_*` が空だった。値を確認してビルドし直す |
 | Googleログイン後に Render へ戻される | Supabase の Authentication → URL Configuration → Redirect URLs に `<公開URL>/auth/callback` を追加する |
 
-> 注意: Render も同じDBにつながっていて、起動時に `alembic upgrade head` を実行する。`main` にマイグレーションを含む変更をマージすると、Render の起動でも適用される。
+> 注意: Render も同じDBにつながっていて、起動時に `alembic upgrade head` を実行する。自動デプロイを止めているので、Render のイメージは古いまま。**新しいマイグレーションをDBに適用すると、Render は次の起動時に失敗するおそれがある**（古いイメージに、そのマイグレーションのファイルがないため）。Chrome拡張機能の接続先を Cloud Run に切り替え終わるまで、新しいマイグレーションは適用しない。
 
 ### デプロイ確認
 - 公開URLの `/` でフロントが表示される
@@ -168,6 +168,8 @@ Web Service → Settings → **Environment Variables**。
 | `APP_URL` | 本番の公開URL（例: `https://<service-name>.onrender.com`） |
 
 ### 7. Auto-Deploy 確認
+> 今は自動デプロイを停止している。以下は停止前の設定。
+
 Settings → Build & Deploy → Auto-Deploy: **`After CI Checks Pass`**, Branch: `main`
 → 以降 `main` への push で、GitHub ActionsのCIが全て通った場合のみ自動再デプロイ
 （CIが落ちたコミットは本番に出ない。詳細は [CICD.md](./CICD.md) 参照）
@@ -242,5 +244,5 @@ git push origin develop
 
 ### 5. デプロイを確認
 
-- **Render**：CI（GitHub Actions）が全て通ると自動デプロイを開始する。ダッシュボードでビルドログ・デプロイ完了を確認する。CIが失敗した場合はデプロイされないので、修正して再度マージする
+- **Render（旧本番）**：自動デプロイは停止済みなので、マージしても反映されない
 - **Cloud Run（本番）**：自動では反映されない。`main` を取り込んだ状態で、上の「Cloud Run へのデプロイ」の手順を実行する
