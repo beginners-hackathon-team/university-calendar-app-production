@@ -150,9 +150,3 @@ where email = 'admin@example.com';
 | [docs/privacy-policy.md](docs/privacy-policy.md) | プライバシーポリシー |
 
 開発時の指針・原則は [AGENTS.md](AGENTS.md) を参照。
-
----
-
-## テストユーザー
-test@tes.tes
-test1231
