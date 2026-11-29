@@ -1,0 +1,18 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-f'
+      - 'docker/cloudrun/Dockerfile'
+      - '--build-arg'
+      - 'VITE_SUPABASE_URL=${_VITE_SUPABASE_URL}'
+      - '--build-arg'
+      - 'VITE_SUPABASE_ANON_KEY=${_VITE_SUPABASE_ANON_KEY}'
+      - '--build-arg'
+      - 'VITE_EXTENSION_STORE_URL=${_VITE_EXTENSION_STORE_URL}'
+      - '-t'
+      - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/ku-tasks/app:$BUILD_ID'
+      - '.'
+
+images:
+  - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/ku-tasks/app:$BUILD_ID'
