@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-- @AGENTS.mdを必ず参照すること（学習用プロジェクトとしての回答スタイルを含む）。
+- @AGENTS.mdを必ず参照すること（開発原則・禁止事項・自己検証を含む）。
 - デザインは @docs/DESIGN.md を参照すること。
 
 # Development Environment
